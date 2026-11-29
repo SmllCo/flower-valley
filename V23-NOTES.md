@@ -8,3 +8,6 @@ Other: AgX/ACES selector, night grade, smaller artistic moon, no radial rays, su
 Lab: 5k, toggle Auto res off to hold Q0, benchmark samples five points (2 s settle + 8 s sample each). Export JSON. For thermal comparisons warm up manually 3 min on desktop or 5 min on mobile before benchmark. Repeat with Low and compare captures. p95/p99 are browser frame intervals, not GPU timings; plant vertex entries are sums of indexed attribute counts per instance, not measured shader invocations. No 30 FPS guarantee. Disable FXAA and Night grade, then Bloom for direct rendering comparison. No real dynamic shadows or god rays by design, as advised for Iris.
 
 Validation: node --check, npm test. npm install unavailable (DNS EAI_AGAIN); Vite build and WebGL shader verification pending on actual devices. All existing tests retained plus six new tests.
+
+## V23.1 compatibility hotfix
+V22 compositor and ACES default restored; experimental fused FXAA/grade compositor is lazy and opt-in. Shader errors report onscreen and attempt direct rendering. Use ?safe=1 for direct rendering without postprocessing. Geometry and audio changes retained. Runtime WebGL not verified (npm unavailable).
