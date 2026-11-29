@@ -27,8 +27,9 @@ export function createPlanarReflection(mesh,mist,uniforms){
     const waterVisible=mesh.visible,mistVisible=mist.visible;
     const previousTarget=renderer.getRenderTarget(),previousXR=renderer.xr.enabled,previousShadow=renderer.shadowMap.autoUpdate;
     mesh.visible=false;mist.visible=false;
-    try{helper.onBeforeRender(renderer,scene,camera);}
-    finally{mesh.visible=waterVisible;mist.visible=mistVisible;renderer.xr.enabled=previousXR;renderer.shadowMap.autoUpdate=previousShadow;renderer.setRenderTarget(previousTarget);}
+    const hidden=[];scene.traverse(o=>{if(o.visible&&(o.isMesh||o.isPoints||o.isSprite)&&!o.layers.isEnabled(1)){hidden.push(o);o.visible=false;}});
+    try{helper.onBeforeRender(renderer,scene,camera); }
+    finally{for(const o of hidden)o.visible=true;mesh.visible=waterVisible;mist.visible=mistVisible;renderer.xr.enabled=previousXR;renderer.shadowMap.autoUpdate=previousShadow;renderer.setRenderTarget(previousTarget);}
     uniforms.planarMatrix.value.multiplyMatrices(helper.material.uniforms.textureMatrix.value,inverse);
     uniforms.planarWeight.value=.67;last=now;
    }catch(error){console.warn('Planar reflection unavailable; using analytic water.',error);enabled=false;failed=true;uniforms.planarWeight.value=0;last=now;}

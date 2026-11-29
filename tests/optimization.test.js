@@ -1,0 +1,9 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {percentile,frameSummary,initialQuality,qualityBudget,adaptQuality,gustAt} from '../src/optimization.js';
+import {readFileSync} from 'node:fs';const read=n=>readFileSync(new URL('../src/'+n,import.meta.url),'utf8');
+test('percentiles capture slow frames and do not mutate inputs',()=>{const a=[40,10,20,15];assert.equal(percentile(a,.95),40);assert.deepEqual(a,[40,10,20,15]);assert.equal(frameSummary([25,25]).fps,40);assert.equal(frameSummary([]).p95,0);});
+test('quality tiers adapt both geometry and pixels with hysteresis',()=>{assert.equal(initialQuality({mobile:true}),1);assert.equal(initialQuality({cores:4}),1);assert.equal(initialQuality({}),0);assert.equal(adaptQuality(1,40),1);assert.equal(adaptQuality(4,20),4);assert.equal(adaptQuality(0,60),0);assert.ok(qualityBudget(4).grass<qualityBudget(0).grass);assert.ok(qualityBudget(4).lod<qualityBudget(0).lod);});
+test('gust stays bounded',()=>{for(let i=0;i<200;i++)assert.ok(gustAt(i*.1)>.60&&gustAt(i*.1)<1.2);});
+test('flower merging preserves indexes and grass partitions have independent bounds',()=>{assert.ok(!read('botany.js').includes('toNonIndexed'));assert.match(read('world.js'),/gg\.setIndex\(gi\)/);assert.match(read('world.js'),/grassFrustum\.intersectsSphere/);assert.match(read('world.js'),/mesh\.instanceMatrix\.addUpdateRange\(slot\*16,16\)/);});
+test('combined fullscreen pass includes antialiasing and output conversion',()=>{const s=read('effects.js');assert.ok(!s.includes('new OutputPass'));assert.match(s,/antialiasColor/);assert.match(s,/#include <tonemapping_fragment>/);assert.match(s,/#include <colorspace_fragment>/);});
+test('lake uses radial interpolation and one surface for mist',()=>{const s=read('lake.js');assert.match(s,/float r=vRadial/);assert.ok(!s.includes('float edgeAngle='));assert.match(s,/mist\.visible=false/);});

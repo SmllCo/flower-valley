@@ -13,6 +13,6 @@ export function makeMountains(scene){
    c.lerp(air,.11+i*.10+.17*(1-T.MathUtils.smoothstep(y,-3,16)));colors.push(c.r,c.g,c.b);
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(data.position,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setIndex(data.index);g.computeVertexNormals();
-  const mountain=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false}));scene.add(mountain);
+  const mountain=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false}));mountain.layers.enable(1);scene.add(mountain);
  });
 }

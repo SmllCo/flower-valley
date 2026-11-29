@@ -10,31 +10,31 @@ function insideLake(a,r){const shape=shoreShape(a)*r;return [LAKE.x+Math.cos(a)*
 // One opaque surface, analytic sky/moon reflection: no second scene render,
 // render targets, or expensive screen-space ray marching.
 export function makeLake(scene,moon,forestMask){
- const positions=[LAKE.x,LAKE.y,LAKE.z],indices=[];const n=160;
+ const positions=[LAKE.x,LAKE.y,LAKE.z],indices=[],radial=[0];const n=160;
  for(let i=0;i<=n;i++){
   const a=i*2*Math.PI/n,r=shoreShape(a)*1.015;
-  positions.push(LAKE.x+Math.cos(a)*LAKE.rx*r,LAKE.y,LAKE.z+Math.sin(a)*LAKE.rz*r);
+  positions.push(LAKE.x+Math.cos(a)*LAKE.rx*r,LAKE.y,LAKE.z+Math.sin(a)*LAKE.rz*r);radial.push(1.015);
   if(i<n)indices.push(0,i+2,i+1);
  }
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
- geo.setIndex(indices);geo.computeVertexNormals();
+ geo.setAttribute('radial',new T.Float32BufferAttribute(radial,1));geo.setIndex(indices);geo.computeVertexNormals();
  const ripples=new T.TextureLoader().load(rippleMap);ripples.wrapS=ripples.wrapT=T.RepeatWrapping;ripples.colorSpace=T.NoColorSpace;ripples.anisotropy=2;
- const uniforms={time:{value:0},opening:{value:0},moonPosition:{value:moon.position},fogTint:{value:new T.Color(0x30465e)},ripples:{value:ripples},forestMask:{value:forestMask},planarMap:{value:null},planarMatrix:{value:new T.Matrix4()},planarWeight:{value:0}};
- const mat=new T.ShaderMaterial({uniforms,depthWrite:true,side:T.DoubleSide,vertexShader:`varying vec3 vWorld;void main(){vWorld=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);}`,
+ const uniforms={time:{value:0},gust:{value:1},mistAmount:{value:1},opening:{value:0},moonPosition:{value:moon.position},fogTint:{value:new T.Color(0x30465e)},ripples:{value:ripples},forestMask:{value:forestMask},planarMap:{value:null},planarMatrix:{value:new T.Matrix4()},planarWeight:{value:0}};
+ const mat=new T.ShaderMaterial({uniforms,depthWrite:true,side:T.DoubleSide,vertexShader:`attribute float radial;varying float vRadial;varying vec3 vWorld;void main(){vRadial=radial;vWorld=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);}`,
  fragmentShader:`
- varying vec3 vWorld;uniform float time;uniform float opening;uniform vec3 moonPosition;uniform vec3 fogTint;uniform sampler2D ripples;uniform sampler2D forestMask;uniform sampler2D planarMap;uniform mat4 planarMatrix;uniform float planarWeight;
+ varying float vRadial;varying vec3 vWorld;uniform float time;uniform float gust;uniform float mistAmount;uniform float opening;uniform vec3 moonPosition;uniform vec3 fogTint;uniform sampler2D ripples;uniform sampler2D forestMask;uniform sampler2D planarMap;uniform mat4 planarMatrix;uniform float planarWeight;
  void main(){
   vec2 p=vWorld.xz;
   vec3 wave=texture2D(ripples,p*vec2(.073,.105)+vec2(time*.006,-time*.009)).rgb;
   vec2 q=mat2(.80,-.60,.60,.80)*p;
   vec3 fine=texture2D(ripples,q*vec2(.158,.21)+vec2(-time*.011,time*.008)).rgb;
   vec2 n=(wave.rg-.5)*vec2(.080,.15)+(fine.rg-.5)*.058;
-  vec3 N=normalize(vec3(n.x,1.,n.y));
+  n*=gust;vec3 N=normalize(vec3(n.x,1.,n.y));
   vec3 V=normalize(cameraPosition-vWorld);vec3 R=reflect(-V,N);
   vec3 M=normalize(moonPosition-vWorld);
   float horizon=clamp(R.y,0.,1.);
-  float fresnel=.13+.87*pow(1.-max(dot(N,V),0.),4.2);
+  float fresnel=.10+.90*pow(1.-max(dot(N,V),0.),3.5);
   vec3 sky=mix(vec3(.030,.055,.100),vec3(.008,.016,.033),smoothstep(0.,.58,horizon));
   float angle=max(0.,dot(R,M));
   float disc=smoothstep(.9962,.99955,angle);
@@ -63,9 +63,7 @@ export function makeLake(scene,moon,forestMask){
    reflected=mix(reflected,realReflection,planarWeight*validUv);
   }
   vec3 water=mix(vec3(.010,.025,.032),reflected,fresnel);
-  float edgeAngle=atan((p.y+108.)/31.,p.x/29.);
-  float shore=1.+.085*sin(edgeAngle*3.+.8)+.042*cos(edgeAngle*5.-1.2)+.018*sin(edgeAngle*9.+1.1);
-  float r=length(vec2(p.x/29.,(p.y+108.)/31.))/shore;
+  float r=vRadial;
   float shallow=smoothstep(.80,1.,r);
   float edgeDark=smoothstep(.92,1.05,r);
   water=mix(water,vec3(.030,.044,.041),shallow*.52);
@@ -74,6 +72,7 @@ export function makeLake(scene,moon,forestMask){
   float distanceToEye=length(cameraPosition-vWorld);
   float haze=1.-exp(-.000085*distanceToEye*distanceToEye);
   water=mix(water,fogTint*.60,haze*.46);
+  float mistN=.55+.45*sin(p.x*.13-time*.15)+.35*sin(p.y*.17-time*.11);water=mix(water,mix(fogTint,vec3(.86,.9,.95),.22),mistAmount*(1.-smoothstep(.60,1.02,r))*clamp(.01+.023*mistN,0.,.08));
   gl_FragColor=vec4(water,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -162,8 +161,8 @@ export function makeLake(scene,moon,forestMask){
  const reflection=createPlanarReflection(mesh,mist,uniforms);
  return {
   mesh,reflection,
-  setQuality(mistOn,low,pixelHeight){mist.visible=mistOn&&!low;moteUniforms.pixelHeight.value=pixelHeight;},
-  update(time,opening,fogColor,arrival=0,final=false){
+  setQuality(mistOn,low,pixelHeight){mist.visible=false;uniforms.mistAmount.value=mistOn?(low?.6:1):0;moteUniforms.pixelHeight.value=pixelHeight;},
+  update(time,opening,fogColor,arrival=0,final=false,gust=1){uniforms.gust.value=gust;
    uniforms.time.value=time;uniforms.opening.value=opening;uniforms.fogTint.value.copy(fogColor);
    mistUniforms.time.value=time;mistUniforms.opening.value=opening;mistUniforms.fogTint.value.copy(fogColor).lerp(mistTint,.18+.22*opening);
    moteUniforms.time.value=time;moteUniforms.opening.value=opening;moteUniforms.arrival.value=arrival;moteUniforms.isFinal.value=final?1:0;

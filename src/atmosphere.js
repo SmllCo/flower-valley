@@ -14,7 +14,7 @@ export function makeNoiseTexture(size=256){
  for(let y=0;y<size;y++)for(let x=0;x<size;x++){const u=x/size,v=y/size,large=noise(u,v),detail=noise(u*2+.41,v*2+.23),p=(y*size+x)*4;bytes[p]=Math.round((large*.78+detail*.22)*255);bytes[p+1]=Math.round(detail*255);bytes[p+2]=Math.round((large*.72+detail*.28)*255);bytes[p+3]=255;}
  const t=new T.DataTexture(bytes,size,size,T.RGBAFormat);t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;
 }
-export const air={time:{value:0},opening:{value:0},mist:{value:1},clouds:{value:1},eyeHeight:{value:1.85},noise:{value:null}};
+export const air={gust:{value:1},time:{value:0},opening:{value:0},mist:{value:1},clouds:{value:1},eyeHeight:{value:1.85},noise:{value:null}};
 
 export function makeClouds(scene){
  if(!air.noise.value)air.noise.value=makeNoiseTexture();
@@ -55,8 +55,8 @@ export function makeMistBanks(scene,height,pathX,trailLength){
   }
  }
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('aPhase',new T.Float32BufferAttribute(phase,1));g.setIndex(indices);
- const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,uniforms:{noiseMap:air.noise,time:air.time,amount:air.mist,opening:air.opening},vertexShader:`attribute float aPhase;varying vec2 vUv;varying float vPhase;varying float vDepth;void main(){vUv=uv;vPhase=aPhase;vec4 p=modelViewMatrix*vec4(position,1.);vDepth=-p.z;gl_Position=projectionMatrix*p;}`,fragmentShader:`uniform sampler2D noiseMap;uniform float time;uniform float amount;uniform float opening;varying vec2 vUv;varying float vPhase;varying float vDepth;
- void main(){float n=texture2D(noiseMap,vec2(vUv.x*.85-time*.007+vPhase,vUv.y*.30+vPhase)).b;
+ const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,uniforms:{noiseMap:air.noise,time:air.time,amount:air.mist,opening:air.opening,gust:air.gust},vertexShader:`attribute float aPhase;varying vec2 vUv;varying float vPhase;varying float vDepth;void main(){vUv=uv;vPhase=aPhase;vec4 p=modelViewMatrix*vec4(position,1.);vDepth=-p.z;gl_Position=projectionMatrix*p;}`,fragmentShader:`uniform sampler2D noiseMap;uniform float time;uniform float amount;uniform float opening;uniform float gust;varying vec2 vUv;varying float vPhase;varying float vDepth;
+ void main(){float n=texture2D(noiseMap,vec2(vUv.x*.85-time*.007+vPhase,vUv.y*.30+vPhase+gust*.035)).b;
  float xfade=smoothstep(0.,.19,vUv.x)*(1.-smoothstep(.81,1.,vUv.x));float yfade=smoothstep(0.,.18,vUv.y)*(1.-smoothstep(.33,.94,vUv.y));float depthFade=smoothstep(2.0,7.0,vDepth)*(1.-smoothstep(58.,110.,vDepth));
  float a=xfade*yfade*depthFade*smoothstep(.30,.69,n)*(.15+opening*.045)*amount;if(a<.003)discard;
  gl_FragColor=vec4(mix(vec3(.16,.23,.35),vec3(.27,.35,.47),opening),a);

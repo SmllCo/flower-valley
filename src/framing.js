@@ -7,7 +7,7 @@ export function framing(width,height){
 }
 export function pixelRatio(width,height,dpr,low,scale){
  const {portrait}=framing(width,height);
- const cap=low?.8:1+portrait*.5;
+ const cap=low?.8:1+portrait*.25;
  const budget=Math.sqrt(1900000/Math.max(1,width*height));
- return Math.max(.35,Math.min(dpr,cap,budget)*(low?1:scale));
+ return Math.max(.35,Math.min(dpr,cap,budget)*scale);
 }

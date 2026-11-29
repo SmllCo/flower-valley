@@ -1,18 +1,18 @@
 import * as T from 'three';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 export {chooseSpecies} from './species.js';
 
 // All plants are authored from parametric surfaces. Colors and normals are
 // baked into small reusable geometries; each species uses three instance batches.
 const TAU=Math.PI*2;
 function tint(g,color){if(!g.attributes.uv)g.setAttribute('uv',new T.BufferAttribute(new Float32Array(g.attributes.position.count*2),2));const c=new T.Color(color),a=new Float32Array(g.attributes.position.count*3);for(let i=0;i<a.length;i+=3){a[i]=c.r;a[i+1]=c.g;a[i+2]=c.b;}g.setAttribute('color',new T.BufferAttribute(a,3));return g;}
-function combine(gs){const prepared=gs.map(g=>g.index?g.toNonIndexed():g);const merged=mergeGeometries(prepared);for(const g of new Set([...gs,...prepared]))g.dispose();if(!merged)throw Error('Plant geometry could not be merged');return merged;}
+function combine(gs){const prepared=gs.map(g=>g.index?g:mergeVertices(g));const merged=mergeGeometries(prepared);for(const g of new Set([...gs,...prepared]))g.dispose();if(!merged)throw Error('Plant geometry could not be merged');return merged;}
 function surface(rows,cols,fn,shade){const positions=[],colors=[],indices=[],uvs=[];for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){const t=i/rows,q=j/cols*2-1;positions.push(...fn(t,q));colors.push(...shade(t,q));uvs.push((q+1)/2,t);}for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const a=i*(cols+1)+j,b=a+cols+1;indices.push(a,a+1,b,a+1,b+1,b);}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));g.setIndex(indices);g.computeVertexNormals();return g;}
 function stem(a,b,r1=.009,r2=.005){const p=new T.Vector3(...a),q=new T.Vector3(...b),d=q.clone().sub(p);const g=new T.CylinderGeometry(r2,r1,d.length(),5,1,true);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()));g.translate(...p.clone().add(q).multiplyScalar(.5).toArray());return tint(g,'#53694b');}
 function leaf(a,y,length,width,rise){const cs=Math.cos(a),sn=Math.sin(a);return surface(3,2,(t,q)=>{const x=length*t,z=q*width*Math.sin(Math.PI*t)**.8;return [x*cs-z*sn,y+rise*t+.028*Math.sin(Math.PI*t)*(1-Math.abs(q)),x*sn+z*cs];},(t,q)=>{const c=new T.Color('#6b865b').multiplyScalar(.66+.34*t+.13*(1-Math.abs(q)));return c.toArray();});}
 function foliage(type){const parts=[stem([0,0,0],[0,.65,0],.011,.005)];const n=type===2?4:type===4?3:2;for(let i=0;i<n;i++)parts.push(leaf(i*2.41+.35,.12+i*.095,type===2?.17:.22,type===2?.018:.046,.08+i*.012));return parts;}
 function petal(a,len,width,cup,base=.018,rows=4,cols=2,style=0){const cs=Math.cos(a),sn=Math.sin(a);return surface(rows,cols,(t,q)=>{const w=width*Math.sin(Math.PI*t)**(style===1?.43:.60)*(1+.065*Math.cos(t*17+a*3)+.025*Math.sin(t*29+a));const x=base+len*t-.015*Math.abs(q)*t**3,z=q*w;const y=cup*t*t*(.94+.10*Math.sin(a*2.3))-.023*Math.sin(Math.PI*t)+.018*q*q*Math.sin(Math.PI*t)+.007*Math.sin(a*4+t*9)*t+.008*Math.sin(t*15+a)*q*q*t;return [x*cs-z*sn,y,x*sn+z*cs];},(t,q)=>{const vein=.045*Math.cos(q*8+ t*3)*Math.sin(Math.PI*t);const s=.63+.30*t+.07*(1-Math.abs(q))+vein;return [s,s*.97,s*1.02];});}
-function disk(radius,height,color){const g=new T.SphereGeometry(radius,8,4);g.scale(1,.44,1);g.translate(0,height,0);return tint(g,color);}
+function disk(radius,height,color,far=false){const g=new T.SphereGeometry(radius,far?5:8,far?2:4);g.scale(1,.44,1);g.translate(0,height,0);return tint(g,color);}
 function seedHead(r,y,color,n){const parts=[disk(r,y,color)];for(let i=0;i<n;i++){const a=i*2.39996,rr=r*.78*Math.sqrt((i+.5)/n);const g=new T.SphereGeometry(r*.14,4,3);g.scale(1,1.2,1);g.translate(Math.cos(a)*rr,y+r*.35,Math.sin(a)*rr);parts.push(tint(g,i%3===0?'#eed49a':'#c79a55'));}return parts;}
 function head(n,len,w,cup,style=0,rows=6,cols=4){return Array.from({length:n},(_,i)=>petal(i*TAU/n,len*(.93+.07*Math.sin(i*2.3+1)),w,cup,.015,rows,cols,style));}
 function shifted(g,x,y,z,angle=0){g.rotateZ(angle);g.translate(x,y,z);return g;}
@@ -23,7 +23,7 @@ function forget(){const p=[],c=[],s=foliage(3);for(let j=0;j<3;j++){const a=j*TA
 function bell(){const parts=foliage(4),p=[],c=[];for(let j=0;j<2;j++){const a=j*2.6+.5,x=.09*Math.cos(a),z=.09*Math.sin(a),y=j*.075-.035;parts.push(stem([0,.49,0],[x,.65+y,z],.006,.004));const g=surface(4,12,(t,q)=>{const a=(q+1)*Math.PI,r=.024+.105*t**1.2;return [r*Math.cos(a),-.18*t+.034*t**4*Math.cos(a*5),r*Math.sin(a)];},(t,q)=>{const s=.48+.46*t+.05*Math.cos((q+1)*Math.PI*5);return [s,s*.98,s*1.03];});g.rotateZ(j===0?.4:-.35);g.translate(x,y,z);p.push(g);c.push(shifted(disk(.023,-.125,'#dac6a1'),x,y,z));}return {stem:combine(parts),petals:combine(p),center:combine(c),scale:1.04,colors:['#8195df','#9d9bdc','#b1a2d9'],glow:.065,glowSize:.72};}
 // Distant silhouettes: a single vertex-colored mesh per species. No extra materials.
 function paint(g,color){const a=g.attributes.color,c=new T.Color(color);for(let i=0;i<a.count;i++)a.setXYZ(i,a.getX(i)*c.r,a.getY(i)*c.g,a.getZ(i)*c.b);return g;}
-function distant(type,spec){const parts=[stem([0,0,0],[0,.65,0],.010,.004),leaf(.6,.17,.18,.035,.08)];const addHead=(n,l,w,c,x,y,z)=>{for(const g of head(n,l,w,c,0,2,1)){paint(g,spec.colors[0]);g.translate(x,y+.65,z);parts.push(g);}const g=disk(n>8?.05:.035,.012,'#c6aa72');g.translate(x,y+.65,z);parts.push(g);};
+function distant(type,spec){const parts=[stem([0,0,0],[0,.65,0],.010,.004),leaf(.6,.17,.18,.035,.08)];const addHead=(n,l,w,c,x,y,z)=>{for(const g of head(n,l,w,c,0,2,1)){paint(g,spec.colors[0]);g.translate(x,y+.65,z);parts.push(g);}const g=disk(n>8?.05:.035,.012,'#c6aa72',true);g.translate(x,y+.65,z);parts.push(g);};
  // A single cross-section ribbon has no width at its endpoints; two segments
  // preserve the middle silhouette of each distant petal.
  if(type===0)addHead(6,.23,.082,.045,0,0,0);
